@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lubi Electronics — Live Dify Log Analyzer & Auto-Sync</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Inter', system-ui, sans-serif; background: #0b1120; color: #e2e8f0; }
+    .row-RED { background: rgba(239, 68, 68, 0.12); border-left: 4px solid #ef4444; }
+    .row-AMBER { background: rgba(245, 158, 11, 0.12); border-left: 4px solid #f59e0b; }
+    .row-GOLD { background: rgba(234, 179, 8, 0.14); border-left: 4px solid #eab308; }
+    .row-GREEN { background: rgba(16, 185, 129, 0.12); border-left: 4px solid #10b981; }
+    .row-GRAY { background: rgba(148, 163, 184, 0.08); border-left: 4px solid #64748b; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+  <header class="bg-slate-900/95 border-b border-slate-800 sticky top-0 z-30 backdrop-blur">
+    <div class="max-w-7xl mx-auto px-4 py-3 space-y-2.5">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-sky-500 text-slate-950 font-extrabold text-lg flex items-center justify-center">L</div>
+          <div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <h1 class="text-sm sm:text-base font-bold text-white">Lubi Electronics · Dify Log Analyzer & Auto-Sync</h1>
+              <span id="liveBadge" class="text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-semibold">● READY</span>
+            </div>
+            <p class="text-[11px] text-slate-400">Kisko kya chahiye — ek nazar mein. (Live 5-Minute Auto-Sync + Google Sheet Automation)</p>
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="toggleAutoBtn" class="px-3 py-1.5 rounded-lg bg-emerald-700/60 hover:bg-emerald-700 text-emerald-100 border border-emerald-500/40 text-xs font-semibold">🔄 Auto-Sync 5m: ON</button>
+          <button id="openSettingsBtn" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 text-xs font-semibold">⚙ Dify Login & Sheet Settings</button>
+          <button id="syncNowBtn" class="px-3.5 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-bold">🔄 Sync Now</button>
+          <button id="syncSheetBtn" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 text-xs font-semibold">📊 Sync to Google Sheet</button>
+          <a href="/api/export-excel" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">📥 Download Excel (.xlsx)</a>
+        </div>
+      </div>
+      <div id="statusBar" class="text-[11px] text-slate-400 flex flex-wrap items-center gap-3">
+        <span>Last Synced: <strong id="lastSyncedTxt" class="text-slate-200">—</strong></span>
+        <span>•</span>
+        <span>Sheet Status: <strong id="sheetStatusTxt" class="text-amber-300">—</strong></span>
+      </div>
+    </div>
+  </header>
+
+  <div id="toastBox" class="hidden max-w-7xl mx-auto w-full px-4 pt-3">
+    <div class="bg-sky-950 border border-sky-700 text-sky-100 text-xs px-4 py-2.5 rounded-xl flex justify-between items-center">
+      <span id="toastMsg"></span>
+      <button id="closeToastBtn" class="font-bold ml-4">✕</button>
+    </div>
+  </div>
+
+  <main class="max-w-7xl w-full mx-auto px-4 py-5 space-y-5 flex-1">
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+        <div class="text-[11px] uppercase text-slate-400 font-bold">Total Conversations</div>
+        <div id="kpiTotal" class="text-2xl font-extrabold text-white mt-1">0</div>
+      </div>
+      <div class="bg-slate-900 border border-amber-500/30 rounded-xl p-4">
+        <div class="text-[11px] uppercase text-amber-300 font-bold">📦 Products Related</div>
+        <div id="kpiProducts" class="text-2xl font-extrabold text-amber-400 mt-1">0</div>
+      </div>
+      <div class="bg-slate-900 border border-emerald-500/30 rounded-xl p-4">
+        <div class="text-[11px] uppercase text-emerald-300 font-bold">ℹ️ Information & HR</div>
+        <div id="kpiInfo" class="text-2xl font-extrabold text-emerald-400 mt-1">0</div>
+      </div>
+      <div class="bg-slate-900 border border-rose-500/30 rounded-xl p-4">
+        <div class="text-[11px] uppercase text-rose-300 font-bold">🚨 Gaps & Blank Replies</div>
+        <div id="kpiIssues" class="text-2xl font-extrabold text-rose-400 mt-1">0</div>
+      </div>
+    </section>
+
+    <section class="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden">
+      <div class="px-4 py-3 border-b border-slate-800 flex flex-wrap justify-between items-center gap-2">
+        <h2 class="text-xs sm:text-sm font-bold text-white">🎯 EK NAZAR MEIN: Kon-Kon Si Products & Topics Ki Mang Hai (Click Row to Filter)</h2>
+        <button id="clearProdFilterBtn" class="hidden text-xs px-2.5 py-1 rounded bg-amber-500 text-slate-950 font-bold">✕ Show All</button>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-xs border-collapse">
+          <thead>
+            <tr class="bg-slate-950/60 text-slate-400 text-[11px] uppercase border-b border-slate-800">
+              <th class="py-2.5 px-3">Product / Topic</th>
+              <th class="py-2.5 px-3">Category</th>
+              <th class="py-2.5 px-3">Chats</th>
+              <th class="py-2.5 px-3">Kisko Kya Chahiye (Mang)</th>
+            </tr>
+          </thead>
+          <tbody id="scorecardBody" class="divide-y divide-slate-800/80"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-3">
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div class="flex flex-wrap gap-1.5">
+          <button data-tab="ALL" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-sky-500 text-slate-950">All Together</button>
+          <button data-tab="PRODUCTS" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-800 text-amber-300">📦 Products</button>
+          <button data-tab="INFO" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-800 text-emerald-300">ℹ️ Information</button>
+          <button data-tab="OTHER" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-800 text-rose-300">🚨 Other & Gaps</button>
+        </div>
+        <input id="searchBox" type="text" placeholder="Search VFD004E21A, MS300, User ID..." class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white w-full md:w-72 focus:outline-none focus:border-sky-400" />
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-xs border-collapse">
+          <thead>
+            <tr class="bg-slate-950/70 text-slate-400 text-[10px] uppercase border-b border-slate-800">
+              <th class="py-2 px-3">Date & Time</th>
+              <th class="py-2 px-3">Category</th>
+              <th class="py-2 px-3">Product / Topic</th>
+              <th class="py-2 px-3">Kisko Kya Chahiye</th>
+              <th class="py-2 px-3">User Query</th>
+              <th class="py-2 px-3">Bot Answer</th>
+              <th class="py-2 px-3">Status</th>
+              <th class="py-2 px-3 text-right">Link</th>
+            </tr>
+          </thead>
+          <tbody id="logsBody" class="divide-y divide-slate-800/70"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <div id="settingsModal" class="hidden fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-lg w-full p-5 space-y-3 text-xs">
+      <div class="flex justify-between items-center border-b border-slate-800 pb-2">
+        <h3 class="text-sm font-bold text-white">Dify Login & Google Sheet Settings</h3>
+        <button id="closeSettingsBtn" class="text-slate-400 hover:text-white font-bold">✕</button>
+      </div>
+      <div>
+        <label class="block text-slate-300 font-semibold mb-1">Dify /logs URL</label>
+        <input id="cfgUrl" type="text" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white font-mono" />
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label class="block text-slate-300 font-semibold mb-1">Admin Email</label>
+          <input id="cfgEmail" type="email" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white" />
+        </div>
+        <div>
+          <label class="block text-slate-300 font-semibold mb-1">Password</label>
+          <input id="cfgPass" type="password" placeholder="Leave blank if saved" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white" />
+        </div>
+      </div>
+      <div>
+        <label class="block text-slate-300 font-semibold mb-1">Google Sheet URL (Optional)</label>
+        <input id="cfgSheet" type="text" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white font-mono" />
+      </div>
+      <div>
+        <div class="flex justify-between items-center mb-1">
+          <label class="text-slate-300 font-semibold">Service Account JSON key</label>
+          <input id="jsonFileInput" type="file" accept=".json" class="text-[11px] text-sky-400" />
+        </div>
+        <textarea id="cfgJson" rows="3" placeholder='{"type":"service_account",...}' class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white font-mono"></textarea>
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button id="saveCfgBtn" class="px-4 py-2 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold">Save Configuration</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let allLogs = [];
+    let activeTab = "ALL";
+    let activeProduct = "ALL";
+    let searchQ = "";
+
+    function showToast(msg) {
+      document.getElementById("toastMsg").textContent = msg;
+      document.getElementById("toastBox").classList.remove("hidden");
+    }
+
+    async function loadData() {
+      const [cfgRes, logsRes] = await Promise.all([fetch("/api/settings"), fetch("/api/logs")]);
+      const cfg = await cfgRes.json();
+      const data = await logsRes.json();
+      allLogs = data.logs || [];
+
+      document.getElementById("cfgUrl").value = cfg.dify_url || "";
+      document.getElementById("cfgEmail").value = cfg.email || "";
+      document.getElementById("cfgSheet").value = cfg.sheet_url || "";
+      document.getElementById("lastSyncedTxt").textContent = cfg.sync_state?.last_synced_at || "Not synced yet";
+      document.getElementById("sheetStatusTxt").textContent = cfg.sync_state?.sheet_status || "Not configured";
+      document.getElementById("toggleAutoBtn").textContent = cfg.auto_sync_enabled ? "🔄 Auto-Sync 5m: ON" : "⏸ Auto-Sync 5m: OFF";
+      document.getElementById("liveBadge").textContent = allLogs.length ? `● ${allLogs.length} LIVE LOGS` : "● CLICK SETTINGS & SYNC";
+      render();
+    }
+
+    function render() {
+      const q = searchQ.toLowerCase();
+      const filtered = allLogs.filter(l => {
+        if (activeTab === "PRODUCTS" && l.category !== "PRODUCTS") return false;
+        if (activeTab === "INFO" && l.category !== "INFO") return false;
+        if (activeTab === "OTHER" && l.category !== "OTHER" && !l.is_issue) return false;
+        if (activeProduct !== "ALL" && l.product_name !== activeProduct) return false;
+        if (q && !`${l.product_name} ${l.customer_demand} ${l.user_query} ${l.bot_answer} ${l.user_id}`.toLowerCase().includes(q)) return false;
+        return true;
+      });
+
+      document.getElementById("kpiTotal").textContent = allLogs.length;
+      document.getElementById("kpiProducts").textContent = allLogs.filter(l => l.category === "PRODUCTS").length;
+      document.getElementById("kpiInfo").textContent = allLogs.filter(l => l.category === "INFO").length;
+      document.getElementById("kpiIssues").textContent = allLogs.filter(l => l.is_issue).length;
+
+      const groups = {};
+      allLogs.forEach(l => {
+        if (!groups[l.product_name]) groups[l.product_name] = { name: l.product_name, cat: l.category, count: 0, demand: l.customer_demand };
+        groups[l.product_name].count++;
+      });
+      const sortedGroups = Object.values(groups).sort((a, b) => b.count - a.count);
+      document.getElementById("clearProdFilterBtn").classList.toggle("hidden", activeProduct === "ALL");
+      document.getElementById("scorecardBody").innerHTML = sortedGroups.map(g => `
+        <tr data-pname="${g.name.replace(/"/g, '&quot;')}" class="sc-row cursor-pointer hover:bg-slate-800/70 ${activeProduct === g.name ? 'bg-sky-950/60' : ''}">
+          <td class="py-2 px-3 font-bold text-white">${g.name}</td>
+          <td class="py-2 px-3 text-slate-300">${g.cat}</td>
+          <td class="py-2 px-3 font-extrabold text-sky-400">${g.count}</td>
+          <td class="py-2 px-3 text-slate-300">${g.demand}</td>
+        </tr>
+      `).join("");
+      document.querySelectorAll(".sc-row").forEach(r => r.addEventListener("click", () => {
+        const p = r.getAttribute("data-pname");
+        activeProduct = activeProduct === p ? "ALL" : p;
+        render();
+      }));
+
+      document.getElementById("logsBody").innerHTML = filtered.slice(0, 300).map(l => `
+        <tr class="row-${l.highlight} align-top">
+          <td class="py-2 px-3 whitespace-nowrap"><strong>${l.date_str}</strong><div class="text-slate-400 font-mono">${l.time_str}</div></td>
+          <td class="py-2 px-3 font-bold">${l.category}</td>
+          <td class="py-2 px-3 font-bold text-white">${l.product_name}</td>
+          <td class="py-2 px-3 text-slate-200">${l.customer_demand}</td>
+          <td class="py-2 px-3 font-mono text-[11px] max-w-xs break-words">${l.user_query}</td>
+          <td class="py-2 px-3 text-[11px] text-slate-300 max-w-sm break-words">${l.bot_answer}</td>
+          <td class="py-2 px-3 font-bold">${l.status_badge}</td>
+          <td class="py-2 px-3 text-right whitespace-nowrap"><a href="${l.source_url}" target="_blank" class="text-sky-400 hover:underline font-bold">Open ↗</a></td>
+        </tr>
+      `).join("");
+    }
+
+    document.addEventListener("DOMContentLoaded", () => {
+      loadData();
+      setInterval(loadData, 300000);
+      document.getElementById("closeToastBtn").addEventListener("click", () => document.getElementById("toastBox").classList.add("hidden"));
+      document.getElementById("openSettingsBtn").addEventListener("click", () => document.getElementById("settingsModal").classList.remove("hidden"));
+      document.getElementById("closeSettingsBtn").addEventListener("click", () => document.getElementById("settingsModal").classList.add("hidden"));
+      document.getElementById("clearProdFilterBtn").addEventListener("click", () => { activeProduct = "ALL"; render(); });
+      document.getElementById("searchBox").addEventListener("input", e => { searchQ = e.target.value; render(); });
+      document.querySelectorAll(".tab-btn").forEach(b => b.addEventListener("click", () => { activeTab = b.getAttribute("data-tab"); render(); }));
+
+      document.getElementById("jsonFileInput").addEventListener("change", e => {
+        const f = e.target.files[0];
+        if (!f) return;
+        const reader = new FileReader();
+        reader.onload = ev => { document.getElementById("cfgJson").value = ev.target.result; };
+        reader.readAsText(f);
+      });
+
+      document.getElementById("saveCfgBtn").addEventListener("click", async () => {
+        const body = {
+          dify_url: document.getElementById("cfgUrl").value,
+          email: document.getElementById("cfgEmail").value,
+          password: document.getElementById("cfgPass").value,
+          sheet_url: document.getElementById("cfgSheet").value,
+          service_account_json: document.getElementById("cfgJson").value,
+          auto_sync_enabled: true
+        };
+        const r = await fetch("/api/settings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+        if (r.ok) {
+          document.getElementById("settingsModal").classList.add("hidden");
+          showToast("✓ Settings saved! Now click 'Sync Now' to pull live Dify logs.");
+        } else {
+          showToast("⚠️ Error saving settings. Check Dify URL format.");
+        }
+      });
+
+      document.getElementById("syncNowBtn").addEventListener("click", async () => {
+        showToast("🔄 Syncing all live logs from Dify...");
+        const r = await fetch("/api/sync-now", { method: "POST" });
+        const d = await r.json();
+        if (r.ok) {
+          await loadData();
+          showToast(`✓ Synced ${d.total_synced} live conversations from Dify!`);
+        } else {
+          showToast("⚠️ " + (d.detail || "Sync failed. Check Dify login in Settings."));
+        }
+      });
+
+      document.getElementById("syncSheetBtn").addEventListener("click", async () => {
+        const r = await fetch("/api/sync-sheets", { method: "POST" });
+        const d = await r.json();
+        showToast(r.ok ? "📊 " + d.message : "⚠️ " + (d.detail || "Add Sheet URL + JSON first."));
+      });
+
+      document.getElementById("toggleAutoBtn").addEventListener("click", async () => {
+        await fetch("/api/auto-sync/toggle", { method: "POST" });
+        await loadData();
+      });
+    });
+  </script>
+</body>
+</html>
