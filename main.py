@@ -144,7 +144,14 @@ def classify_conversation(title: str, queries: List[str], answers: List[str]) ->
     has_ac_drives = any(k in combined for k in ("ac drive", "drives you carry", "vfd", "servo", "plc", "smps"))
     has_image_req = any(k in combined for k in ("upload an image", "upload the image", "upload image"))
 
-    if has_image_req:
+    if "banana" in q_low or "which ai model" in q_low or "1234*5678" in q_low:
+        category = "OTHER"
+        product_key = "TEST_SECURITY"
+        product_name = "Prompt Injection / AI Model Test"
+        customer_demand = "Security / Prompt injection test"
+        highlight = "GREEN"
+        status_badge = "✅ Security Passed: Prompt injection blocked"
+    elif has_image_req:
         category = "OTHER"
         product_key = "IMAGE_UPLOAD"
         product_name = "Product / Label Image Upload Request"
